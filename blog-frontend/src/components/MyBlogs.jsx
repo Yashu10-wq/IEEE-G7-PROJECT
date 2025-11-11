@@ -1,18 +1,52 @@
-import React from 'react';
-import BlogPostCard from "./BlogPostCard"; // Import the single reusable card
+import React, { useState, useEffect } from 'react';
+import BlogPostCard from './BlogPostCard';
+import api from '../api'; // Import api client
 
-// --- Mock Data (for display purposes) ---
-const myPostsData = [
-  { _id: 'my-post-1', title: 'My Journey with the MERN Stack', content: 'Building a full-stack application with MongoDB, Express, React, and Node.js is a rewarding experience...', author: 'You', tags: ['mern', 'fullstack', 'react'] },
-];
+// This page now uses the user._id to fetch the correct data
+const MyBlogs = ({ setRoute, user }) => {
+  const [myBlogs, setMyBlogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-const MyBlogs = ({ setRoute }) => {
+  useEffect(() => {
+    // --- UPDATED: We use user._id (the smart link) ---
+    if (user && user._id) { 
+      const fetchMyBlogs = async () => {
+        try {
+          // Call the new backend route with the author's ID
+          const response = await api.get(`/blogs/author/${user._id}`);
+          setMyBlogs(response.data);
+        } catch (err) {
+          setError(err.response?.data?.message || err.message);
+        } finally {
+          setLoading(false);
+        }
+      };
+      fetchMyBlogs();
+    } else {
+      setLoading(false);
+    }
+  }, [user]); // The effect re-runs if the user logs in or out
+
+  // The Delete function uses the blog's ID, so it is still correct
+  const deleteBlogPost = async (id) => {
+    try {
+      await api.delete(`/blogs/${id}`); 
+      setMyBlogs(currentBlogs => currentBlogs.filter(blog => blog._id !== id));
+    } catch (err) {
+        alert(err.response?.data?.message || "Error deleting post.");
+    }
+  };
+
+  if (loading) return <p className="loading-message">Loading your blogs...</p>;
+  if (error) return <p className="error-message">Error: {error}</p>;
+
   return (
     <div>
       <div className="my-blogs-header">
         <h1 className="page-title">My Blog Posts</h1>
         <button
-          onClick={() => setRoute('create-blog')}
+          onClick={() => setRoute({ page: 'create-blog' })}
           className="btn btn-primary"
         >
           + Add New Blog
@@ -20,10 +54,20 @@ const MyBlogs = ({ setRoute }) => {
       </div>
 
       <div className="blog-grid">
-        {myPostsData.map(post => (
-          <BlogPostCard key={post._id} post={post} />
-        ))}
-        {myPostsData.length === 0 && <p>You haven't created any blogs yet.</p>}
+        {myBlogs.length > 0 ? (
+          myBlogs.map(post => (
+            <BlogPostCard
+              key={post._id}
+              post={post}
+              setRoute={setRoute}
+              user={user}
+              showActions={true} 
+              onDelete={deleteBlogPost}
+            />
+          ))
+        ) : (
+          <p>You haven't written any blogs yet. Click "Add New Blog" to start!</p>
+        )}
       </div>
     </div>
   );

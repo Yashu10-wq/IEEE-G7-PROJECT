@@ -1,53 +1,49 @@
 import React, { useState, useEffect } from 'react';
 import BlogPostCard from './BlogPostCard';
+import api from '../api';
 
-const AllBlogs = () => {
-  // 1. Create state variables
-  const [blogs, setBlogs] = useState([]); // To hold the array of blogs
-  const [loading, setLoading] = useState(true); // To show a loading message
-  const [error, setError] = useState(null); // To show an error message
+const AllBlogs = ({ setRoute, user }) => {
+  const [blogs, setBlogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  // 2. Fetch data from the backend when the component loads
   useEffect(() => {
     const fetchBlogs = async () => {
+      setLoading(true);
+      setError(null);
       try {
-        // This is the "phone call" to your backend kitchen
-        const response = await fetch('http://localhost:5000/api/blogs');
-        if (!response.ok) {
-          throw new Error('Network response was not ok');
-        }
-        const data = await response.json();
-        setBlogs(data); // Save the fetched blogs in state
+        const response = await api.get('/blogs');
+        setBlogs(response.data);
       } catch (err) {
-        setError(err.message); // Save any error message
+        setError(err.response?.data?.message || err.message || "Failed to fetch blogs.");
       } finally {
-        setLoading(false); // Stop showing the loading message
+        setLoading(false);
       }
     };
-
     fetchBlogs();
-  }, []); // The empty array [] means this effect runs only once
+  }, []);
 
-  // 3. Render content based on the state
-  if (loading) {
-    return <p className="loading-message">Loading blogs...</p>;
-  }
-
-  if (error) {
-    return <p className="error-message">Error: {error}</p>;
-  }
+  if (loading) return <p className="loading-message">Loading posts...</p>;
+  if (error) return <p className="error-message">Error: {error}</p>;
 
   return (
-    <div className="allblogs-container">
-      <h1 className="page-title">All Blog Posts</h1>
-      <div className="blog-grid">
+    <div>
+       <h1 className="page-title">All Blog Posts</h1>
+       <div className="blog-grid">
         {blogs.length > 0 ? (
           blogs.map(blog => (
-            // Use the real _id from MongoDB as the key
-            <BlogPostCard key={blog._id} post={blog} />
+            <BlogPostCard
+              key={blog._id}
+              post={blog}
+              setRoute={setRoute}
+              user={user}
+              // showActions is omitted (defaults to false)
+            />
           ))
         ) : (
-          <p>No blog posts have been created yet. Be the first!</p>
+           <p style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '3rem 0', color: 'var(--color-text-muted)' }}>
+             No posts have been published yet.
+           </p>
         )}
       </div>
     </div>

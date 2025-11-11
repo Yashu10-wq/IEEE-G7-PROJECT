@@ -3,7 +3,9 @@ const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
 const connectDB = require('./config/db');
-const blogRoutes = require('./routes/blogRoutes'); // We need to import our routes
+const blogRoutes = require('./routes/blogRoutes');
+const userRoutes = require('./routes/userRoutes');
+const notificationRoutes = require('./routes/notificationRoutes'); // <-- NEW IMPORT
 
 // --- 2. Initialization ---
 dotenv.config();
@@ -21,12 +23,9 @@ app.get("/", (req, res) => {
     res.json({ message: "Hello from the Blogify backend!" });
 });
 
-// THIS IS THE CRUCIAL CHANGE:
-// We are now telling our app to use the 'blogRoutes' file
-// for any URL that starts with '/api/blogs'.
 app.use('/api/blogs', blogRoutes);
-
-// And we have DELETED the old mock data route that was here.
+app.use('/api/users', userRoutes);
+app.use('/api/notifications', notificationRoutes); // <-- NEW ROUTE
 
 // --- 5. Start the Server ---
 app.listen(PORT, () => {
