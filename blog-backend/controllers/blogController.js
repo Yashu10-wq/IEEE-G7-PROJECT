@@ -6,7 +6,7 @@ const asyncHandler = require('express-async-handler');
 // --- (getBlogs, createBlog, getBlogById, ... all other functions remain) ---
 // ... (keep all your existing functions: getBlogs, createBlog, getBlogById, etc.) ...
 const getBlogs = asyncHandler(async (req, res) => {
-  const blogs = await Blog.find({}).populate('author', 'name profilePhoto showProfilePhotoOnPosts').populate({ path: 'comments', populate: { path: 'user', select: 'name profilePhoto' }}).sort({ createdAt: -1 });
+  const blogs = await Blog.find({}).populate('author', 'name profilePhoto showProfilePhotoOnPosts').populate({ path: 'comments', populate: { path: 'user', select: 'name profilePhoto' } }).sort({ createdAt: -1 });
   res.status(200).json(blogs);
 });
 const createBlog = asyncHandler(async (req, res) => {
@@ -99,6 +99,71 @@ const incrementView = asyncHandler(async (req, res) => {
 });
 // --- END NEW FUNCTION ---
 
+// @desc    Search blogs by title or tag
+// @route   GET /api/blogs/search?q=
+// @access  Public
+const searchBlogs = asyncHandler(async (req, res) => {
+  const query = req.query.q;
+  if (!query || query.trim() === '') {
+    res.status(200).json([]);
+    return;
+  }
+
+  const trimmed = query.trim();
+  const regex = new RegExp(trimmed, 'i');
+
+  // Find all blogs that match title OR have the tag
+  const blogs = await Blog.find({
+    $or: [
+      { title: { $regex: regex } },
+      { tags: { $regex: regex } },
+    ],
+  })
+    .populate('author', 'name profilePhoto showProfilePhotoOnPosts')
+    .populate({ path: 'comments', populate: { path: 'user', select: 'name profilePhoto' } })
+    .sort({ createdAt: -1 });
+
+  // Sort: blogs with matching tag come first
+  const tagRegex = new RegExp(`^${trimmed}$`, 'i');
+  const sorted = blogs.sort((a, b) => {
+    const aHasTag = (a.tags || []).some(t => tagRegex.test(t));
+    const bHasTag = (b.tags || []).some(t => tagRegex.test(t));
+    if (aHasTag && !bHasTag) return -1;
+    if (!aHasTag && bHasTag) return 1;
+    return 0;
+  });
+
+  res.status(200).json(sorted);
+});
+
+// @desc    Like/unlike a comment
+// @route   PUT /api/blogs/:id/comment/:commentId/like
+// @access  Private
+const likeComment = asyncHandler(async (req, res) => {
+  const blog = await Blog.findById(req.params.id);
+  if (!blog) { res.status(404); throw new Error('Blog not found'); }
+
+  const comment = blog.comments.id(req.params.commentId);
+  if (!comment) { res.status(404); throw new Error('Comment not found'); }
+
+  const userId = req.user.id;
+  const alreadyLikedIndex = comment.likes.findIndex(likeId => likeId.toString() === userId);
+
+  if (alreadyLikedIndex > -1) {
+    comment.likes.splice(alreadyLikedIndex, 1);
+  } else {
+    comment.likes.push(userId);
+    // Send notification to comment author (not to yourself)
+    if (comment.user.toString() !== userId) {
+      await Notification.create({ user: comment.user, sender: userId, post: blog._id, type: 'like' });
+    }
+  }
+
+  await blog.save();
+  await blog.populate('comments.user', 'name profilePhoto');
+  res.status(200).json(blog.comments);
+});
+
 module.exports = {
   getBlogs,
   createBlog,
@@ -108,5 +173,7 @@ module.exports = {
   deleteBlog,
   likeBlog,
   addComment,
-  incrementView, // <-- Export the new function
+  incrementView,
+  searchBlogs,
+  likeComment,
 };

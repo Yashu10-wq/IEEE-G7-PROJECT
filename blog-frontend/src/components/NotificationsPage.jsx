@@ -1,20 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api from '../api';
-
-// Helper component for default avatar icon
-const DefaultAvatarIcon = () => (
-  <svg className="avatar-icon-post" fill="currentColor" viewBox="0 0 16 16">
-    <path d="M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/>
-    <path fillRule="evenodd" d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8m8-7a7 7 0 0 0-5.468 11.37C3.242 11.226 4.805 10 8 10s4.757 1.225 5.468 2.37A7 7 0 0 0 8 1"/>
-  </svg>
-);
 
 const NotificationsPage = ({ user, setRoute, onNotificationsRead }) => {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // Stabilize the callback ref to prevent infinite re-render loops
+  const onReadRef = useRef(onNotificationsRead);
+  onReadRef.current = onNotificationsRead;
+
   useEffect(() => {
+    let cancelled = false;
     const fetchAndMarkRead = async () => {
       if (!user) {
         setLoading(false);
@@ -22,26 +19,27 @@ const NotificationsPage = ({ user, setRoute, onNotificationsRead }) => {
       }
       try {
         setLoading(true);
-        // 1. Fetch all notifications
         const response = await api.get('/notifications');
+        if (cancelled) return;
         setNotifications(response.data);
 
-        // 2. Tell the backend to mark them all as read
         await api.put('/notifications/read');
-        
-        // 3. Tell the main App component that the count is now 0
-        if (onNotificationsRead) {
-          onNotificationsRead();
+
+        if (onReadRef.current) {
+          onReadRef.current();
         }
 
       } catch (err) {
-        setError(err.response?.data?.message || "Failed to fetch notifications.");
+        if (!cancelled) {
+          setError(err.response?.data?.message || "Failed to fetch notifications.");
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     fetchAndMarkRead();
-  }, [user, onNotificationsRead]);
+    return () => { cancelled = true; };
+  }, [user]);
 
   const getNotificationText = (notification) => {
     if (notification.type === 'like') {
@@ -52,48 +50,57 @@ const NotificationsPage = ({ user, setRoute, onNotificationsRead }) => {
     }
     return <span>interacted with your post:</span>;
   };
-  
-  const handleNotificationClick = (notification) => {
-    // Navigate to the single blog post when a notification is clicked
-    setRoute({ page: 'single-blog', blogId: notification.post._id });
-  };
 
   if (loading) return <p className="loading-message">Loading notifications...</p>;
-  if (error) return <p className="error-message">{error}</p>;
+  if (error) return <p className="loading-message" style={{ color: 'var(--color-danger)' }}>{error}</p>;
 
   return (
-    <div className="notifications-container">
-      <h1 className="page-title">Notifications</h1>
-      <div className="notifications-list">
-        {notifications.length > 0 ? (
+    <div className="notif-container">
+      <div className="notif-header">
+        <h2 style={{ margin: 0, display: 'flex', alignItems: 'center' }}>
+          Notifications
+          {notifications.length > 0 && <span className="notif-count">{notifications.length}</span>}
+        </h2>
+      </div>
+
+      <div className="notif-list">
+        {notifications.length === 0 ? (
+          <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '2rem 0' }}>You have no new notifications.</p>
+        ) : (
           notifications.map(notif => (
-            <div 
-              key={notif._id} 
-              // 'read' class is now always true since we mark on load
-              className="notification-item read" 
-              onClick={() => handleNotificationClick(notif)}
+            <div
+              key={notif._id}
+              className={`notif-item ${!notif.read ? 'unread' : ''}`}
+              // --- FIX #1: Only make it clickable if the post exists ---
+              onClick={() => {
+                if (notif.post) {
+                  setRoute({ page: 'single-blog', blogId: notif.post._id });
+                }
+              }}
+              // Make non-clickable posts look different
+              style={{ cursor: notif.post ? 'pointer' : 'default' }}
             >
-              <div className="notification-sender-avatar">
-                {notif.sender.profilePhoto ? (
-                  <img src={notif.sender.profilePhoto} alt={notif.sender.name} className="author-avatar-sm" />
-                ) : (
-                  <DefaultAvatarIcon />
-                )}
-              </div>
-              <div className="notification-content">
-                <p className="notification-text">
+              <img
+                src={notif.sender.profilePhoto && notif.sender.profilePhoto.trim() !== '' ? notif.sender.profilePhoto : `https://ui-avatars.com/api/?name=${encodeURIComponent(notif.sender.name)}&background=8b5cf6&color=fff`}
+                alt={notif.sender.name}
+                className="notif-avatar"
+                onError={(e) => { e.target.onerror = null; e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(notif.sender.name)}&background=8b5cf6&color=fff`; }}
+              />
+
+              <div className="notif-content">
+                <p>
                   <strong>{notif.sender.name}</strong>
                   &nbsp;{getNotificationText(notif)}&nbsp;
-                  <span className="notification-post-title">"{notif.post.title}"</span>
+
+                  {/* --- FIX #2: Use optional chaining (?.) and a fallback --- */}
+                  <span style={{ color: 'var(--color-primary)', fontStyle: notif.post ? 'normal' : 'italic' }}>
+                    "{notif.post?.title || 'a deleted post'}"
+                  </span>
                 </p>
-                <span className="notification-date">
-                  {new Date(notif.createdAt).toLocaleString()}
-                </span>
+                <div className="notif-time">{new Date(notif.createdAt).toLocaleString()}</div>
               </div>
             </div>
           ))
-        ) : (
-          <p className="notification-none">You have no notifications.</p>
         )}
       </div>
     </div>

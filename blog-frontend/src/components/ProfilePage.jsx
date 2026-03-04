@@ -1,21 +1,32 @@
 import React, { useState } from 'react';
 import api from '../api';
-import AnalyticsDashboard from './AnalyticsDashboard'; // <-- NEW IMPORT
+import AnalyticsDashboard from './AnalyticsDashboard'; // This is still here, but we will hide it
 
-// Get user, setUser, and setRoute from App.jsx as props
+// --- NEW: Image Viewer Component ---
+const ImageViewer = ({ src, onClose }) => {
+  if (!src) return null;
+  return (
+    <div className="image-viewer-overlay" onClick={onClose}>
+      <span className="image-viewer-close-btn">&times;</span>
+      <div className="image-viewer-content" onClick={(e) => e.stopPropagation()}>
+        <img src={src} alt="Profile Full View" className="image-viewer-img" />
+      </div>
+    </div>
+  );
+};
+
 const ProfilePage = ({ user, setUser, setRoute }) => {
-  // State for the form
+  // State for the form (ALL fields restored)
   const [name, setName] = useState(user.name);
-  const [bio, setBio] = useState(user.bio || '');
+  const [bio, setBio] = useState(user.bio || ''); // RESTORED
+  const [showPhoto, setShowPhoto] = useState(user.showProfilePhotoOnPosts || false); // RESTORED
   const [file, setFile] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [preview, setPreview] = useState(user.profilePhoto || null);
-  const [showPhoto, setShowPhoto] = useState(user.showProfilePhotoOnPosts || false);
-  
-  // State for image viewer modal
+
+  // --- NEW: State for image viewer modal ---
   const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
 
-  // --- (All functions: handleFileChange, handleSubmit, DefaultAvatar, ImageViewer remain exactly the same) ---
   const handleFileChange = (e) => {
     const selectedFile = e.target.files[0];
     if (selectedFile) {
@@ -26,13 +37,13 @@ const ProfilePage = ({ user, setUser, setRoute }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!user || isLoading) return;
+    if (isLoading) return;
     setIsLoading(true);
 
     const formData = new FormData();
     formData.append('name', name);
-    formData.append('bio', bio);
-    formData.append('showProfilePhotoOnPosts', showPhoto);
+    formData.append('bio', bio); // RESTORED
+    formData.append('showProfilePhotoOnPosts', showPhoto); // RESTORED
     if (file) {
       formData.append('profileImage', file);
     }
@@ -40,12 +51,17 @@ const ProfilePage = ({ user, setUser, setRoute }) => {
     try {
       const response = await api.put('/users/profile', formData);
       const updatedUser = response.data;
-      
+
+      // Update state and local storage
       setUser(updatedUser);
       localStorage.setItem('user', JSON.stringify(updatedUser));
-      
+
+      // Sync the preview with the server-returned URL so the navbar avatar updates too
+      if (updatedUser.profilePhoto) {
+        setPreview(updatedUser.profilePhoto);
+      }
+
       alert('Profile updated successfully!');
-      setRoute({ page: 'all-blogs' });
 
     } catch (error) {
       console.error('Error updating profile:', error);
@@ -55,129 +71,91 @@ const ProfilePage = ({ user, setUser, setRoute }) => {
     }
   };
 
-  const DefaultAvatar = () => (
-    <svg className="avatar-svg" fill="currentColor" viewBox="0 0 16 16">
-      <path d="M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/>
-      <path fillRule="evenodd" d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8m8-7a7 7 0 0 0-5.468 11.37C3.242 11.226 4.805 10 8 10s4.757 1.225 5.468 2.37A7 7 0 0 0 8 1"/>
-    </svg>
-  );
-
-  const ImageViewer = ({ src, onClose, isOpen }) => {
-    if (!isOpen || !src) return null;
-    return (
-      <div className="image-viewer-overlay" onClick={onClose}>
-        <div className="image-viewer-content" onClick={(e) => e.stopPropagation()}>
-          <img src={src} alt="Profile Full View" className="image-viewer-img" />
-          <button className="image-viewer-close-btn btn btn-secondary" onClick={onClose}>
-            &times; Close
-          </button>
-        </div>
-      </div>
-    );
-  };
-  // --- (End of existing functions) ---
-
-
   return (
-    <> {/* Use a fragment to wrap both sections */}
-      <div className="form-container" style={{maxWidth: '620px', margin: '4rem auto 0 auto'}}>
-        <h1 className="page-title" style={{textAlign: 'center', marginBottom: '2rem'}}>
-          Edit Your Profile
-        </h1>
+    <>
+      <div className="profile-dashboard">
+        {/* Left Column: Profile Card (The Form) */}
+        <div className="profile-card">
 
-        <form onSubmit={handleSubmit} className="blog-form">
-          
-          <div className="form-group profile-photo-group">
-            <label>Profile Photo</label>
-            <div className="avatar-preview" onClick={() => preview && setIsImageViewerOpen(true)}>
-              {preview ? (
-                <img src={preview} alt="Profile Preview" className="avatar-image" />
-              ) : (
-                <DefaultAvatar />
-              )}
+          {/* Avatar with Zoom */}
+          <div className="profile-avatar-wrapper" onClick={() => preview && setIsImageViewerOpen(true)} title="Click to zoom">
+            <img
+              src={preview || `https://ui-avatars.com/api/?name=${name}&background=8b5cf6&color=fff&size=120`}
+              alt="Profile"
+              className="profile-img-large"
+            />
+            <label htmlFor="file-upload" className="profile-img-edit-btn" title="Upload new photo">
+              ✎
+            </label>
+            <input id="file-upload" type="file" className="hidden-input" accept="image/*" onChange={handleFileChange} />
+          </div>
+
+          <form onSubmit={handleSubmit} style={{ marginTop: '2rem' }}>
+            <div className="material-group">
+              <label className="material-label">Name</label>
+              <input className="material-input" value={name} onChange={e => setName(e.target.value)} required />
             </div>
-            <label htmlFor="file-upload" className="custom-file-upload btn btn-secondary">
-              {file ? file.name : 'Choose New Photo'}
-            </label>
-            <input 
-              id="file-upload" 
-              type="file" 
-              accept="image/png, image/jpeg, image/jpg"
-              onChange={handleFileChange} 
-              disabled={isLoading}
-            />
-          </div>
 
-          <div className="form-group">
-            <label htmlFor="name">Name</label>
-            <input
-              type="text"
-              id="name"
-              className="form-control"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              disabled={isLoading}
-            />
-          </div>
+            {/* Bio Field RESTORED */}
+            <div className="material-group">
+              <label className="material-label">Bio</label>
+              <textarea
+                className="material-input"
+                value={bio}
+                onChange={e => setBio(e.target.value)}
+                placeholder="Tell us about yourself..."
+                maxLength={200}
+              />
+            </div>
 
-          <div className="form-group">
-            <label htmlFor="bio">Bio (Max 200 Characters)</label>
-            <textarea
-              id="bio"
-              className="form-control"
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              maxLength={200}
-              disabled={isLoading}
-              placeholder="Tell us a little about yourself..."
-              style={{minHeight: '100px'}}
-            ></textarea>
-          </div>
+            {/* Checkbox RESTORED */}
+            <div className="profile-checkbox-group">
+              <input
+                type="checkbox"
+                id="showPhoto"
+                checked={showPhoto}
+                onChange={(e) => setShowPhoto(e.target.checked)}
+                style={{ width: '18px', height: '18px', accentColor: 'var(--color-primary)' }}
+              />
+              <label htmlFor="showPhoto">Show my profile photo on posts</label>
+            </div>
 
-          <div className="form-group" style={{flexDirection: 'row', alignItems: 'center', gap: '1rem', padding: '1rem', background: 'var(--color-bg)', borderRadius: 'var(--radius-md)'}}>
-            <input
-              type="checkbox"
-              id="showPhoto"
-              className="form-control-checkbox"
-              checked={showPhoto}
-              onChange={(e) => setShowPhoto(e.target.checked)}
-              disabled={isLoading}
-            />
-            <label htmlFor="showPhoto" style={{fontWeight: '500', fontSize: '0.95rem', margin: 0}}>
-              Show my profile photo on my blog posts
-            </label>
-          </div>
-
-          <div className="form-actions">
-            <button 
-              type="button" 
-              onClick={() => setRoute({ page: 'all-blogs' })} 
-              className="btn btn-secondary" 
-              disabled={isLoading}
-            >
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={isLoading}>
+            <button type="submit" className="btn btn-accent btn-block" disabled={isLoading} style={{ marginTop: '2rem' }}>
               {isLoading ? 'Saving...' : 'Save Changes'}
             </button>
+          </form>
+        </div>
+
+        {/* Right Column: Quick Links / Mini Info */}
+        <div className="profile-stats-area">
+          <div className="sidebar-widget">
+            <h3 className="widget-title">🚀 Quick Links</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <button className="btn btn-primary" onClick={() => setRoute({ page: 'analytics' })}>
+                View Full Analytics
+              </button>
+              <button className="btn btn-secondary" onClick={() => setRoute({ page: 'my-blogs' })}>
+                Manage My Posts
+              </button>
+            </div>
           </div>
-        </form>
+          <div className="sidebar-widget">
+            <h3 className="widget-title">ℹ️ Account Info</h3>
+            <div style={{ fontSize: '0.9rem', color: 'var(--color-text-muted)', lineHeight: '1.6' }}>
+              <p><strong>Email:</strong> {user.email}</p>
+              <p><strong>User ID:</strong> {user._id}</p>
+            </div>
+          </div>
+        </div>
+      </div>
 
-        <ImageViewer 
-          src={preview} 
+      {/* --- Image Viewer Modal --- */}
+      {isImageViewerOpen && (
+        <ImageViewer
+          src={preview}
           onClose={() => setIsImageViewerOpen(false)}
-          isOpen={isImageViewerOpen} 
         />
-      </div>
-
-      {/* --- NEW: RENDER THE ANALYTICS DASHBOARD --- */}
-      <div className="analytics-container">
-        <h1 className="page-title">Your Analytics</h1>
-        <AnalyticsDashboard user={user} />
-      </div>
-      {/* --- END NEW --- */}
-
+      )}
     </>
   );
 };

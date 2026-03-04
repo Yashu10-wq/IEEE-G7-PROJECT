@@ -5,55 +5,53 @@ const Register = ({ setRoute }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setIsLoading(true);
     try {
-      const response = await api.post('/users/register', { name, email, password });
-
-      if (response.data) {
-        alert('Registration successful! Please sign in.');
-        setRoute({ page: 'login' });
-      } else {
-         throw new Error('Registration failed. No data received.');
-      }
-
-    } catch (error) {
-      const message = error.response?.data?.message || error.message || 'Could not register.';
-      alert(message);
-    } finally {
-        setIsLoading(false);
+      await api.post('/users/register', { name, email, password });
+      alert('Registration successful!');
+      setRoute({ page: 'login' });
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed');
     }
   };
 
   return (
-    <div className="auth-container">
-      <h1 className="page-title" style={{textAlign: 'center', marginBottom: '3rem', borderBottom: 'none'}}>Create Account</h1>
-      <form onSubmit={handleSubmit} className="auth-form">
-        <div className="form-group">
-          <label htmlFor="name">Full Name</label>
-          <input type="text" id="name" className='form-control' value={name} onChange={(e) => setName(e.target.value)} required disabled={isLoading}/>
+    <div className="auth-page">
+      <div className="split-card register-card">
+        <div className="split-left">
+          <h1 style={{ fontSize: '2rem', marginBottom: '0.75rem', letterSpacing: '-0.05em' }}>
+            Join the Constellation
+          </h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.7' }}>
+            Create your account and start publishing in a space that feels alive.
+          </p>
         </div>
-        <div className="form-group">
-          <label htmlFor="email">Email Address</label>
-          <input type="email" id="email" className='form-control' value={email} onChange={(e) => setEmail(e.target.value)} required disabled={isLoading}/>
+        <div className="split-right">
+          <form onSubmit={handleSubmit}>
+            <div className="material-group">
+              <label className="material-label">Name</label>
+              <input type="text" className="material-input" value={name} onChange={e => setName(e.target.value)} placeholder="Your full name" required />
+            </div>
+            <div className="material-group">
+              <label className="material-label">Email</label>
+              <input type="email" className="material-input" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required />
+            </div>
+            <div className="material-group">
+              <label className="material-label">Password</label>
+              <input type="password" className="material-input" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" required />
+            </div>
+            <button type="submit" className="btn btn-accent btn-block">Create Account</button>
+          </form>
+          <p style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+            Already a member?{' '}
+            <span onClick={() => setRoute({ page: 'login' })} style={{ color: 'var(--accent)', cursor: 'pointer', fontWeight: '600' }}>Log in</span>
+          </p>
         </div>
-        <div className="form-group">
-          <label htmlFor="password">Password</label>
-          <input type="password" id="password" className='form-control' value={password} onChange={(e) => setPassword(e.target.value)} required disabled={isLoading}/>
-        </div>
-        <button type="submit" className="btn btn-primary" style={{width: '100%', marginTop: '1rem'}} disabled={isLoading}>
-            {isLoading ? 'Creating Account...' : 'Register'}
-        </button>
-      </form>
-      <p className="auth-switch">
-        Already have an account? <span onClick={() => setRoute({ page: 'login' })}>Sign In</span>
-      </p>
+      </div>
     </div>
   );
 };
 
 export default Register;
-

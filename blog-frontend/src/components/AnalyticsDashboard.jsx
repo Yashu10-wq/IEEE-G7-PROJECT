@@ -1,226 +1,203 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api';
-import { 
-  AreaChart, Area, BarChart, Bar, Cell,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-  PieChart, Pie, Legend as PieLegend
+import {
+  AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  PieChart, Pie, Cell, Legend
 } from 'recharts';
 
-// Helper for the stat cards
-const StatCard = ({ title, value }) => (
-  <div className="stat-card">
-    <h3 className="stat-title">{title}</h3>
-    <p className="stat-value">{value}</p>
+/* ═══════════════════════════════════════════════════════
+   Analytics — Command Center
+   Bento grid layout with glowing glassmorphic pods
+   ═══════════════════════════════════════════════════════ */
+
+// Stat Pod
+const StatPod = ({ title, value, change, icon }) => (
+  <div className="stat-card-lg">
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div>
+        <div className="stat-title">{title}</div>
+        <div className="stat-value">{value}</div>
+      </div>
+      {icon && <span style={{ fontSize: '1.5rem', opacity: 0.4 }}>{icon}</span>}
+    </div>
+    {change && (
+      <div className="stat-change" style={{ color: change.startsWith('+') ? 'var(--success)' : 'var(--danger)' }}>
+        {change} vs last period
+      </div>
+    )}
   </div>
 );
 
-// Colors from your app.css
-const COLORS = {
-  primary: 'var(--color-primary)',   // Teal
-  secondary: 'var(--color-secondary)', // Purple
-  accent: 'var(--color-accent)'     // Amber
-};
-
-const PIE_COLORS = [COLORS.primary, COLORS.accent];
-const TOTAL_STAT_COLORS = [COLORS.primary, COLORS.secondary, COLORS.accent, '#f59e0b']; // Using accent's base for 4th
-
-// Custom label for the Pie Chart
-const RADIAN = Math.PI / 180;
-const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent, index }) => {
-  const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
-  const x = cx + radius * Math.cos(-midAngle * RADIAN);
-  const y = cy + radius * Math.sin(-midAngle * RADIAN);
-
-  return (
-    <text x={x} y={y} fill="white" textAnchor={x > cx ? 'start' : 'end'} dominantBaseline="central" fontSize="16px" fontWeight="600">
-      {`${(percent * 100).toFixed(0)}%`}
-    </text>
-  );
-};
-
-// Custom Tooltip for charts
-const CustomTooltip = ({ active, payload, label }) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="custom-tooltip">
-        <p className="tooltip-label">{label}</p>
-        {payload.map((entry, index) => (
-          <p key={`item-${index}`} className="tooltip-item" style={{ color: entry.color }}>
-            {`${entry.name} : ${entry.value}`}
-          </p>
-        ))}
-      </div>
-    );
-  }
-  return null;
-};
-
+const PALETTE = ['#6366f1', '#8b5cf6', '#06b6d4', '#f59e0b', '#ec4899', '#10b981'];
 
 const AnalyticsDashboard = ({ user }) => {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
 
   useEffect(() => {
     const fetchAnalytics = async () => {
       if (!user) return;
       try {
-        setLoading(true);
         const response = await api.get('/users/analytics');
         setStats(response.data);
-      } catch (err) {
-        setError(err.response?.data?.message || "Failed to fetch analytics.");
-      } finally {
-        setLoading(false);
-      }
+      } catch (err) { console.error(err); }
+      finally { setLoading(false); }
     };
     fetchAnalytics();
   }, [user]);
 
-  if (loading) return <p className="loading-message">Loading your analytics...</p>;
-  if (error) return <p className="error-message">{error}</p>;
-  if (!stats) return <p className="loading-message">No analytics data found.</p>;
+  if (loading) return <p className="loading-message">Crunching numbers...</p>;
+  if (!stats) return <p className="loading-message">No analytics data available.</p>;
 
   const { totalStats, chartData } = stats;
 
-  // Data for Pie Chart
   const pieData = [
-    { name: 'Total Likes', value: totalStats.totalLikes },
-    { name: 'Total Comments', value: totalStats.totalComments },
+    { name: 'Likes', value: totalStats.totalLikes || 0 },
+    { name: 'Comments', value: totalStats.totalComments || 0 },
+    { name: 'Views', value: totalStats.totalViews || 0 },
   ];
 
-  // Data for Total Stats Bar Chart
-  const totalStatsData = [
-    { name: 'Posts', value: totalStats.totalPosts },
-    { name: 'Views', value: totalStats.totalViews },
-    { name: 'Likes', value: totalStats.totalLikes },
-    { name: 'Comments', value: totalStats.totalComments },
-  ];
+  // Engagement rate calculation
+  const totalEngagements = (totalStats.totalLikes || 0) + (totalStats.totalComments || 0);
+  const engagementRate = totalStats.totalViews > 0
+    ? ((totalEngagements / totalStats.totalViews) * 100).toFixed(1)
+    : '0';
+
+  // Custom tooltip
+  const CustomTooltip = ({ active, payload, label }) => {
+    if (!active || !payload || !payload.length) return null;
+    return (
+      <div style={{
+        background: '#0f172a',
+        border: '1px solid rgba(255,255,255,0.06)',
+        borderRadius: '12px',
+        padding: '0.75rem 1rem',
+        boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+      }}>
+        <p style={{ margin: 0, fontWeight: 600, color: '#f1f5f9', fontSize: '0.85rem' }}>{label}</p>
+        {payload.map((p, i) => (
+          <p key={i} style={{ margin: '0.25rem 0 0 0', fontSize: '0.8rem', color: p.color }}>
+            {p.name}: {p.value}
+          </p>
+        ))}
+      </div>
+    );
+  };
 
   return (
-    <div className="analytics-dashboard">
-      
-      {/* 1. Total Stats Section */}
-      <div className="stats-grid">
-        <StatCard title="Total Posts" value={totalStats.totalPosts} />
-        <StatCard title="Total Views" value={totalStats.totalViews} />
-        <StatCard title="Total Likes" value={totalStats.totalLikes} />
-        <StatCard title="Total Comments" value={totalStats.totalComments} />
+    <div className="analytics-page">
+      <div className="dashboard-header">
+        <div className="dashboard-title">Command Center</div>
+        <p style={{ color: 'var(--text-tertiary)', margin: 0, fontSize: '0.9rem' }}>
+          Real-time metrics from your content.
+        </p>
       </div>
 
-      {/* 2. Charts Section - NOW A 2x2 GRID */}
-      <div className="analytics-grid">
-
-        {/* 2a. Pie Chart for Total Engagement (FIXED HEIGHT) */}
-        <div className="chart-container pie-chart-container">
-          <h2 className="chart-title">Total Engagement</h2>
-          {totalStats.totalLikes > 0 || totalStats.totalComments > 0 ? (
-            <ResponsiveContainer width="100%" height={400}>
-              <PieChart>
-                <Pie
-                  data={pieData}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={renderCustomizedLabel}
-                  outerRadius={140} // Slightly smaller radius to ensure fit
-                  fill="#8884d8"
-                  dataKey="value"
-                  stroke="none"
-                >
-                  {pieData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                  ))}
-                </Pie>
-                <PieLegend 
-                  iconType="circle"
-                  wrapperStyle={{ 
-                    paddingTop: '20px', 
-                    borderTop: '2px solid var(--color-border)', 
-                    marginTop: '20px'
-                  }} 
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          ) : (
-            <p className="chart-placeholder">No likes or comments yet to display.</p>
-          )}
+      <div className="dashboard-grid">
+        {/* Row 1: Four Stat Pods */}
+        <div className="grid-col-1">
+          <StatPod title="Total Posts" value={totalStats.totalPosts || 0} icon="📝" />
+        </div>
+        <div className="grid-col-1">
+          <StatPod title="Total Views" value={totalStats.totalViews || 0} icon="👁️" />
+        </div>
+        <div className="grid-col-1">
+          <StatPod title="Total Likes" value={totalStats.totalLikes || 0} icon="❤️" />
+        </div>
+        <div className="grid-col-1">
+          <StatPod title="Engagement Rate" value={`${engagementRate}%`} icon="📊" />
         </div>
 
-        {/* 2b. NEW Vertical Bar Chart for Total Stats */}
-        <div className="chart-container total-stats-bar-container">
-          <h2 className="chart-title">Overall Stats Breakdown</h2>
-          <ResponsiveContainer width="100%" height={400}>
-            <BarChart 
-              data={totalStatsData} 
-              layout="vertical" 
-              margin={{ top: 10, right: 30, left: 10, bottom: 0 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-              <XAxis type="number" stroke="var(--color-text-muted)" />
-              <YAxis dataKey="name" type="category" stroke="var(--color-text-muted)" />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(0,0,0,0.05)' }} />
-              <Bar dataKey="value" radius={[0, 4, 4, 0]}>
-                {totalStatsData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={TOTAL_STAT_COLORS[index % TOTAL_STAT_COLORS.length]} />
-                ))}
-              </Bar>
+        {/* Row 2: View Trends (2 cols) + Engagement Bar (2 cols) */}
+        <div className="chart-card grid-col-2">
+          <h3>View Trends</h3>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={chartData} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="gradViews" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor={PALETTE[2]} stopOpacity={0.6} />
+                  <stop offset="95%" stopColor={PALETTE[2]} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
+              <XAxis dataKey="name" stroke="var(--text-tertiary)" fontSize={12} tickLine={false} />
+              <YAxis stroke="var(--text-tertiary)" fontSize={12} tickLine={false} axisLine={false} />
+              <Tooltip content={<CustomTooltip />} />
+              <Area type="monotone" dataKey="views" stroke={PALETTE[2]} strokeWidth={2} fillOpacity={1} fill="url(#gradViews)" />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="chart-card grid-col-2">
+          <h3>Post Engagement</h3>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData && chartData.slice(0, 6)} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
+              <XAxis dataKey="name" stroke="var(--text-tertiary)" fontSize={12} tickLine={false} />
+              <YAxis stroke="var(--text-tertiary)" fontSize={12} tickLine={false} axisLine={false} />
+              <Tooltip content={<CustomTooltip />} />
+              <Bar dataKey="likes" fill={PALETTE[0]} radius={[6, 6, 0, 0]} />
+              <Bar dataKey="comments" fill={PALETTE[1]} radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
 
-
-        {/* 2c. Area Chart (REFINED to Views only) */}
-        <div className="chart-container area-chart-container">
-          <h2 className="chart-title">Top 5 Posts: View Trends</h2>
-          {chartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={400}>
-              <AreaChart
-                data={chartData}
-                margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
+        {/* Row 3: Interaction Split Pie (2 cols) + Top Posts Table (2 cols) */}
+        <div className="chart-card grid-col-2">
+          <h3>Interaction Split</h3>
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={pieData}
+                dataKey="value"
+                nameKey="name"
+                cx="50%"
+                cy="50%"
+                innerRadius={60}
+                outerRadius={100}
+                paddingAngle={4}
+                stroke="none"
               >
-                <defs>
-                  <linearGradient id="colorViews" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={COLORS.secondary} stopOpacity={0.8}/>
-                    <stop offset="95%" stopColor={COLORS.secondary} stopOpacity={0.1}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                <XAxis dataKey="name" stroke="var(--color-text-muted)" />
-                <YAxis stroke="var(--color-text-muted)" />
-                <Tooltip content={<CustomTooltip />} />
-                <Legend iconType="circle" />
-                <Area type="monotone" dataKey="views" stroke={COLORS.secondary} fillOpacity={1} fill="url(#colorViews)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          ) : (
-            <p className="chart-placeholder">Write some posts to see your analytics!</p>
-          )}
+                {pieData.map((entry, i) => (
+                  <Cell key={`cell-${i}`} fill={PALETTE[i % PALETTE.length]} />
+                ))}
+              </Pie>
+              <Tooltip content={<CustomTooltip />} />
+              <Legend
+                verticalAlign="bottom"
+                height={36}
+                formatter={(value) => <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{value}</span>}
+              />
+            </PieChart>
+          </ResponsiveContainer>
         </div>
 
-        {/* 2d. NEW Grouped Bar Chart for Engagement */}
-        <div className="chart-container engagement-bar-container">
-          <h2 className="chart-title">Top 5 Posts: Engagement</h2>
-          {chartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart
-                data={chartData}
-                margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                <XAxis dataKey="name" stroke="var(--color-text-muted)" />
-                <YAxis stroke="var(--color-text-muted)" />
-                <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(0,0,0,0.05)' }} />
-                <Legend iconType="circle" />
-                <Bar dataKey="likes" fill={COLORS.primary} radius={[4, 4, 0, 0]} />
-                <Bar dataKey="comments" fill={COLORS.accent} radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <p className="chart-placeholder">No post data to show engagement.</p>
-          )}
+        {/* Top Posts Table */}
+        <div className="chart-card grid-col-2" style={{ height: 'auto', minHeight: '340px' }}>
+          <h3>Top Performing Posts</h3>
+          <div style={{ flex: 1, overflowY: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                  <th style={{ textAlign: 'left', padding: '0.6rem 0', color: 'var(--text-tertiary)', fontWeight: 600, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Post</th>
+                  <th style={{ textAlign: 'right', padding: '0.6rem 0', color: 'var(--text-tertiary)', fontWeight: 600, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Views</th>
+                  <th style={{ textAlign: 'right', padding: '0.6rem 0', color: 'var(--text-tertiary)', fontWeight: 600, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Likes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {chartData && chartData.slice(0, 8).map((post, i) => (
+                  <tr key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
+                    <td style={{ padding: '0.6rem 0', color: 'var(--text-primary)', fontWeight: 500, maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {post.name}
+                    </td>
+                    <td style={{ textAlign: 'right', padding: '0.6rem 0', color: 'var(--text-secondary)' }}>{post.views || 0}</td>
+                    <td style={{ textAlign: 'right', padding: '0.6rem 0', color: 'var(--text-secondary)' }}>{post.likes || 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-
       </div>
     </div>
   );
