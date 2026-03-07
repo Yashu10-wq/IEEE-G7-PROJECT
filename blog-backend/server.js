@@ -15,12 +15,19 @@ const app = express();
 const PORT = process.env.PORT || 10000;
 
 // --- 3. Middleware ---
-app.use(cors({
-    origin: 'https://blogify-frontend-o7zy.onrender.com', // Your specific frontend URL from the error
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+const corsOptions = {
+    origin: 'https://blogify-frontend-o7zy.onrender.com', // Your frontend URL
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
-    credentials: true
-}));
+    credentials: true,
+    optionsSuccessStatus: 200 // Some legacy browsers (IE11, various SmartTVs) choke on 204
+};
+
+// Apply CORS to all requests
+app.use(cors(corsOptions));
+
+// Explicitly handle preflight (OPTIONS) requests globally
+app.options('*', cors(corsOptions));
 app.use(express.json());
 
 // --- 4. Routes ---
