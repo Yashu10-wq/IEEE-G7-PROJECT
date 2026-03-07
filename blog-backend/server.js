@@ -15,7 +15,12 @@ const app = express();
 const PORT = process.env.PORT || 10000;
 
 // --- 3. Middleware ---
-app.use(cors());
+app.use(cors({
+    origin: 'https://blogify-frontend-o7zy.onrender.com', // Your specific frontend URL from the error
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    credentials: true
+}));
 app.use(express.json());
 
 // --- 4. Routes ---
