@@ -12,7 +12,7 @@ dotenv.config();
 connectDB();
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 10000;
 
 // --- 3. Middleware ---
 app.use(cors());
@@ -28,7 +28,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/notifications', notificationRoutes); // <-- NEW ROUTE
 
 // --- 5. Start the Server ---
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server is running successfully on port ${PORT}`);
 });
 
